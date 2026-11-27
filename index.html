@@ -1,0 +1,236 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123d30">
+<title>القرآن الكريم</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f2e8;color:#26392f;font-family:Tahoma,Arial,sans-serif}
+header{background:linear-gradient(140deg,#102e25,#246047);color:white;padding:28px 18px 35px;border-radius:0 0 30px 30px;text-align:center}
+header h1{font-size:28px}
+header p{color:#e7d5a6}
+.decoration{color:#d8b96f;font-size:30px}
+main{max-width:750px;margin:auto;padding:16px}
+.card{background:white;border:1px solid #e8dfcb;border-radius:18px;padding:16px;margin-bottom:15px;box-shadow:0 5px 20px #00000008}
+h2{font-size:19px;color:#1b503b}
+input{width:100%;padding:14px;border:1px solid #ddd2b9;border-radius:12px;font-size:16px}
+button{cursor:pointer;font-family:inherit}
+.surahs{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.surah{background:white;border:1px solid #e6dcc5;border-radius:13px;padding:13px 8px;color:#174532;text-align:center}
+.surah strong{display:block;font-size:19px;margin-bottom:5px}
+.surah small{color:#888}
+#reader{display:none}
+#verses{font-family:Tahoma,Arial,sans-serif;font-size:24px;line-height:2.4;text-align:justify;color:#253b2e}
+.verse{cursor:pointer}
+.verse.selected{background:#f1e7cf;border-radius:8px}
+.num{color:#9b7936;font-size:16px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.actions button,.back{background:#174b36;color:white;border:0;border-radius:10px;padding:10px}
+.bism{font-size:23px;text-align:center;color:#9a783c;padding:20px}
+footer{text-align:center;padding:25px;color:#8a806b;font-size:12px}
+.notice{color:#888;text-align:center;padding:15px}
+body.dark{background:#101b16;color:#eee}
+body.dark .card,body.dark .surah{background:#1b2c23;color:#eee;border-color:#35483c}
+body.dark #verses{color:#eee}
+@media(max-width:400px){.surahs{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<header>
+<div class="decoration">۞ ❖ ۞</div>
+<h1>القرآن الكريم</h1>
+<p>كِتَابُ اللَّهِ نُورٌ لِلْقُلُوبِ وَهُدًى لِلْعَالَمِينَ</p>
+<div class="decoration">﴿ ۞ ﴾</div>
+</header>
+
+<main>
+
+<div class="card">
+<h2>السلام عليكم ورحمة الله وبركاته</h2>
+<p>أهلاً بك في رحاب القرآن الكريم. اقرأ واستمع وتدبر آيات الله.</p>
+</div>
+
+<div id="home">
+<div class="card">
+<h2>🔎 ابحث عن سورة</h2>
+<input id="search" placeholder="اكتب اسم السورة هنا..." oninput="render()">
+</div>
+
+<div class="card">
+<h2>📖 فهرس سور القرآن الكريم</h2>
+<div id="surahs" class="surahs">جاري تحميل السور...</div>
+</div>
+</div>
+
+<div id="reader" class="card">
+<button class="back" onclick="goBack()">→ العودة للفهرس</button>
+<h2 id="surahTitle"></h2>
+<div class="actions">
+<button onclick="playAudio()">▶ استماع</button>
+<button onclick="stopAudio()">■ إيقاف</button>
+<button onclick="changeFont(2)">تكبير الخط +</button>
+<button onclick="changeFont(-2)">تصغير الخط −</button>
+<button onclick="bookmark()">☆ حفظ موضع القراءة</button>
+</div>
+<div id="verses"></div>
+</div>
+
+<div class="card">
+<h2>🌙 مميزات التطبيق</h2>
+<p>📖 القرآن الكريم كاملاً بجميع السور</p>
+<p>🔎 البحث عن السور</p>
+<p>🎧 الاستماع إلى التلاوات</p>
+<p>⭐ حفظ آخر موضع قراءة</p>
+<p>🌙 الوضع الليلي</p>
+<p>🔠 التحكم في حجم الخط</p>
+<button class="back" onclick="toggleDark()">تغيير الوضع الليلي والنهاري</button>
+</div>
+
+</main>
+
+<footer>
+۞ اللهم اجعل القرآن الكريم ربيع قلوبنا ۞
+<br>اللهم ارزقنا تلاوته آناء الليل وأطراف النهار
+</footer>
+
+<script>
+const API="https://api.alquran.cloud/v1";
+let surahs=[];
+let current=null;
+let audio=null;
+let audioList=[];
+let audioIndex=0;
+let fontSize=24;
+
+async function getData(url){
+ const response=await fetch(url);
+ if(!response.ok)throw Error("Network");
+ const result=await response.json();
+ if(result.code!==200)throw Error("API");
+ return result.data;
+}
+
+async function init(){
+ try{
+ surahs=await getData(API+"/surah");
+ render();
+ }catch(e){
+ document.getElementById("surahs").textContent="تعذر التحميل. تأكد من الإنترنت وأعد فتح الصفحة.";
+ }
+}
+
+function render(){
+ const q=document.getElementById("search").value.trim();
+ const list=surahs.filter(s=>s.name.includes(q)||s.englishName.toLowerCase().includes(q));
+ document.getElementById("surahs").innerHTML=list.map(s=>`
+ <button class="surah" onclick="openSurah(${s.number})">
+ <strong>${s.name}</strong>
+ <small>${s.numberOfAyahs} آية • ${s.revelationType==="Meccan"?"مكية":"مدنية"}</small>
+ </button>
+ `).join("");
+}
+
+async function openSurah(n){
+ document.getElementById("home").style.display="none";
+ document.getElementById("reader").style.display="block";
+ document.getElementById("surahTitle").textContent="جاري التحميل...";
+ document.getElementById("verses").innerHTML='<div class="notice">جاري تحميل آيات السورة...</div>';
+ stopAudio();
+
+ try{
+ current=await getData(API+"/surah/"+n+"/quran-uthmani");
+ document.getElementById("surahTitle").textContent=current.name;
+ let saved=JSON.parse(localStorage.getItem("quranBookmark")||"null");
+ let last=saved&&saved.number===n?saved.ayah:1;
+
+ document.getElementById("verses").innerHTML=current.ayahs.map(a=>`
+ <span class="verse" id="ayah${a.numberInSurah}" onclick="selectAyah(${a.numberInSurah})">
+ ${a.text} <span class="num">﴿${a.numberInSurah}﴾</span>
+ </span>
+ `).join(" ");
+
+ document.getElementById("verses").style.fontSize=fontSize+"px";
+ selectAyah(last);
+ }catch(e){
+ document.getElementById("verses").textContent="تعذر تحميل الآيات. تحقق من الإنترنت.";
+ }
+}
+
+function selectAyah(n){
+ document.querySelectorAll(".verse").forEach(v=>v.classList.remove("selected"));
+ const el=document.getElementById("ayah"+n);
+ if(el){
+ el.classList.add("selected");
+ localStorage.setItem("quranBookmark",JSON.stringify({
+ number:current.number,
+ name:current.name,
+ ayah:n
+ }));
+ }
+}
+
+function bookmark(){
+ if(!current)return;
+ const saved=JSON.parse(localStorage.getItem("quranBookmark")||"null");
+ alert("تم حفظ موضع القراءة: سورة "+current.name+" آية "+(saved?saved.ayah:1));
+}
+
+function goBack(){
+ stopAudio();
+ document.getElementById("reader").style.display="none";
+ document.getElementById("home").style.display="block";
+}
+
+async function playAudio(){
+ if(!current)return;
+ try{
+ stopAudio();
+ const data=await getData(API+"/surah/"+current.number+"/ar.alafasy");
+ audioList=data.ayahs;
+ audioIndex=0;
+ playNext();
+ }catch(e){
+ alert("تعذر تشغيل التلاوة. تحقق من الإنترنت.");
+ }
+}
+
+function playNext(){
+ if(audioIndex>=audioList.length)return;
+ audio=new Audio(audioList[audioIndex].audio);
+ audio.play().catch(()=>alert("تعذر تشغيل الصوت."));
+ audio.onended=()=>{
+ audioIndex++;
+ playNext();
+ };
+}
+
+function stopAudio(){
+ if(audio){
+ audio.pause();
+ audio=null;
+ }
+ audioList=[];
+}
+
+function changeFont(n){
+ fontSize=Math.max(18,Math.min(42,fontSize+n));
+ document.getElementById("verses").style.fontSize=fontSize+"px";
+}
+
+function toggleDark(){
+ document.body.classList.toggle("dark");
+ localStorage.setItem("darkMode",document.body.classList.contains("dark"));
+}
+
+if(localStorage.getItem("darkMode")==="true"){
+ document.body.classList.add("dark");
+}
+
+init();
+</script>
+</body>
+</html>
